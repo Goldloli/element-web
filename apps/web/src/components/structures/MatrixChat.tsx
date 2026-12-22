@@ -1391,6 +1391,12 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
     /**
      * Returns true if the user must go through the device verification process before they
      * can use the app.
+     *
+     * Deciding this can need the network: `isCrossSigningReady()` fetches the secret storage key from
+     * the server, so it fails when the homeserver is unreachable. A failure there must not abort the
+     * caller, which is in the middle of starting the app, so it is reported here and treated as
+     * "verification is still required": a network failure never lets a session bypass a check the
+     * user has been asked to complete.
      * @returns true if the user must verify
      */
     private async shouldForceVerification(): Promise<boolean> {
@@ -1402,9 +1408,13 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
         if (client.isGuest()) return false;
 
         const crypto = client.getCrypto();
-        const crossSigningReady = await crypto?.isCrossSigningReady();
-
-        return !crossSigningReady;
+        try {
+            const crossSigningReady = await crypto?.isCrossSigningReady();
+            return !crossSigningReady;
+        } catch (e) {
+            logger.warn("Unable to establish whether cross-signing is ready; requiring verification", e);
+            return true;
+        }
     }
 
     /**

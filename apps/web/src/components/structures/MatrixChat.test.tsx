@@ -1486,6 +1486,30 @@ describe("<MatrixChat />", () => {
                 ).resolves.toBeVisible();
             });
 
+            it("should ask for verification instead of staying on the splash when cross-signing status cannot be fetched", async () => {
+                // See https://github.com/element-hq/element-web/issues/35947
+                // isCrossSigningReady() reads the secret storage key over the network. When that fails
+                // during startup, the rejection used to escape onClientStarted() before it set the view,
+                // leaving the app on the splash spinner until the next restart.
+
+                // Given we have force verification on, and an existing logged-in session
+                // that is not verified (see beforeEach())
+
+                // And the cross-signing status cannot be fetched
+                mockClient.getCrypto.mockReturnValue({
+                    ...createMockCrypto(),
+                    isCrossSigningReady: vi.fn().mockRejectedValue(new Error("Failed to fetch")),
+                });
+
+                // When we render MatrixChat
+                getComponent();
+
+                // Then we still reach the verification screen rather than being stuck on the splash
+                await expect(
+                    screen.findByRole("heading", { name: "Confirm your digital identity", level: 2 }),
+                ).resolves.toBeVisible();
+            });
+
             it("should not open app after cancelling device verify if unskippable verification is on", async () => {
                 // See https://github.com/element-hq/element-web/issues/29230
                 // We used to allow bypassing force verification by choosing "Verify with
